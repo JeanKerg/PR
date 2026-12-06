@@ -8,18 +8,19 @@ debut = time.perf_counter()
 
 # 1. Paramètres 
 n = 500       # Taille de l'échantillon initial (X_n,Y_n)
-n_R = 100000  # Taille de l'échantillon pour R(1,1) chapeau
 m = 1000      # Taille de l'échantillon supplémentaire
 k = 50        # Nombre de valeurs extrêmes pour n
 k_plus = int(k * (n + m) / n)   # Nombre d'extrêmes pour n+m tel que beta = 1
 N_sim = 10000  # Nombre de simulations
-distribution_init = "frechet"         # Distribution
+n_R = 100000   # Taille de l'échantillon pour R(1,1)
+k_R = int(0.01 * n_R) # k adapté à n_R pour la formule 8 p556
+distribution_init = "cauchy"         # Distribution
 d = 2           # Dimension
 # Cauchy 
 s = 0           # Paramètre de dépendance
 r = 0
 # Frechet
-theta = 0.1
+theta = 0.5
 
 # 2. Distribution
 if distribution_init == "frechet" :
@@ -159,13 +160,43 @@ print(f"Temps d'exécution : {fin - debut:.2f} secondes")
 # 6. Normalité asymptotique pour d = 2
 if d == 2 : 
     Z = np.sqrt(k) * (gamma_adapted_results - 1)    # Formule du corollaire 2.2
-    R = np.mean(R12_results)                        # On prend R(1,1)_chapeau
-    sigma2 = 1 - (m/(n+m)) * R**2                   # Formule du corollaire 2.2 avec (5), cf notes
+    
+    # A. Génération des n_R échantillons pour R(1,1)
+    if distribution_init == "cauchy":
+        ot.RandomGenerator.SetSeed(N_sim+1)
+        sample_R = np.array(distribution.getSample(9 * n_R))
+        sample_R = sample_R[np.all(sample_R > 0, axis=1)]
+        if len(sample_R) < n_R:
+            raise ValueError("Pas assez d'observations positives.")
+        sample_R = sample_R[:n_R]   # On garde seulement n_R observations
+    else:
+        sample_R = distribution.rvs(nobs=n_R, rng=N_sim+1)
+
+    # B. Estimation de R(1,1)
+    seuils_R = np.sort(sample_R, axis=0)[-k_R-1, :]
+    depasse_R = sample_R > seuils_R
+    R_11 = np.sum(depasse_R[:, 0] & depasse_R[:, 1]) / k_R
+    sigma2 = 1 - (m/(n+m)) * R_11**2        # Formule du corollaire 2.2 avec (5), cf notes
+
+    # C. Affichage
     plt.hist(Z, 50, density=True, label="Simulation")
     x = np.linspace(min(Z), max(Z), 200)
     plt.plot(x, norm.pdf(x, 0, np.sqrt(sigma2)), label="Loi normale théorique")     # On compare avec la densité théorique
     plt.title("Normalité asymptotique (d=2)")
     plt.legend()
+
+    # à supprimer ensuite
+    R_ancien = np.mean(R12_results)
+    sigma2_ancien = 1 - (m/(n+m)) * R_ancien**2
+    print(f"Ancienne estimation de R : {R_ancien:.2f}")
+    print(f"Nouvelle estimation de R : {R_11:.2f}")
+    print(f"Ancienne variance asympt. : {sigma2_ancien:.2f}")
+    print(f"Nouvelle variance asympt. : {sigma2:.2f}")
+    print(f"Variance empirique        : {np.var(Z):.2f}")
+    print()
+    # Fin de la section à supprimer
+
+    print(f"R(1,1) estimé      : {R_11:.2f}")
     print(f"Moyenne empirique  : {np.mean(Z):.2f}")
     print(f"Variance empirique : {np.var(Z):.2f}")
     print(f"Variance théorique : {sigma2:.2f}")
