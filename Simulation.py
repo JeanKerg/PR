@@ -2,26 +2,26 @@ import openturns as ot
 import numpy as np
 
 # 1. Paramètres 
-n = 1000        # Taille de l'échantillon initial (X_n,Y_n)
-m = 500         # Taille de l'échantillon supplémentaire
-k = 100         # Nombre de valeurs extrêmes pour n
+n = 500        # Taille de l'échantillon initial (X_n,Y_n)
+m = 1000        # Taille de l'échantillon supplémentaire
+k = 50         # Nombre de valeurs extrêmes pour n
 k_plus = int(k * (n + m) / n)   # Nombre d'extrêmes pour n+m tel que beta = 1
 N_sim = 10000   # Nombre de simulations
-distribution = "frechet"         # Distribution
+distribution_init = "cauchy"         # Distribution
 # Cauchy 
-s = 0        # Paramètre de dépendance
+s = 0.5        # Paramètre de dépendance
 # Frechet
-theta = 0.1
+theta = 0.3
 
 # 2. Distribution
-if distribution == "frechet":
+if distribution_init == "frechet":
     margin1 = ot.Frechet(1, 1, 0)       # Marginale de loi de Fréchet standard, avec gamma = 1 (1er paramètre)
     margin2 = ot.Frechet(1, 1, 0)   
     copula = ot.GumbelCopula(1/theta)   # Copule de Gumbel équivalent à la dépendance logistique
     distribution = ot.JointDistribution([margin1, margin2], copula) # On joint les deux lois avec la copule
     margin_m = margin2                  # Echantillon m tiré indépendamment
 
-elif distribution == "cauchy":
+elif distribution_init == "cauchy":
     # La loi de Cauchy est une loi de Student avec 1 degré de liberté
     S = ot.CorrelationMatrix(2) # Matrice d'échelle S (diagonale = 1, hors-diagonale = s)
     S[0, 1] = s
@@ -29,9 +29,6 @@ elif distribution == "cauchy":
     
     # Student(degré de liberté, centre, dispersion, dépendance)
     distribution = ot.Student(1, [0, 0], [1, 1], S)
-    
-    # La marginale 2 est une Cauchy univariée
-    margin_m = ot.Student(1, [0], [1], ot.CorrelationMatrix(1))
 
 else:
     raise ValueError("Le mode doit être 'cauchy' ou 'frechet'.")
@@ -49,15 +46,32 @@ gamma1_results = np.zeros(N_sim)    # Listes pour stocker les résultats des 10 
 gamma_adapted_results = np.zeros(N_sim)
 
 for i in range(N_sim):
+    ot.RandomGenerator.SetSeed(i); np.random.seed(i)
     # A. Génération des données
     # Échantillon conjoint
-    sample_n = np.array(distribution.getSample(n))  # Génère les n données
+    sample_n = np.array(distribution.getSample(n))          # Génère les n données
+
+    if distribution_init == "cauchy" : 
+        # On se restreint au premier quadrant
+        while np.any((sample_n[:, 0] <= 0) | (sample_n[:, 1] <= 0)):    # Tous les X et Y doivent être > 0 (condition OU)
+            liste_bool = (sample_n[:, 0] <= 0) | (sample_n[:, 1] <= 0)  # Tableau 1D avec True / False
+            sample_n[liste_bool] = np.array(distribution.getSample(int(np.sum(liste_bool)))) # Change uniquement aux indices ayant True, pour le bon nombre de corrections
+    
+        # On Génère les m Y supplémentaires dans le 1er quadrant
+        sample_m_couples = np.array(distribution.getSample(m))
+        while np.any((sample_m_couples[:, 0] <= 0) | (sample_m_couples[:, 1] <= 0)):
+            liste_bool = (sample_m_couples[:, 0] <= 0) | (sample_m_couples[:, 1] <= 0)
+            sample_m_couples[liste_bool] = np.array(distribution.getSample(int(np.sum(liste_bool))))
+
+        # On conserve uniquement Y
+        sample_m = sample_m_couples[:, 1]
+
+    else : 
+        sample_m = np.array(margin_m.getSample(m)).flatten()    # Échantillon des m données supplémentaires, indépendantes pour Y
+    
     X_n = sample_n[:, 0]                           # Les X1, ..., Xn
     Y_n = sample_n[:, 1]                           # Les Y1, ..., Yn
-    
-    # Échantillon des m données supplémentaires, indépendantes pour Y
-    sample_m = np.array(margin_m.getSample(m)).flatten()
-    
+
     # Fusion pour avoir l'échantillon total Y1, ..., Ym
     Y_n_m = np.concatenate((Y_n, sample_m))
     
@@ -75,7 +89,7 @@ for i in range(N_sim):
     R_11_hat = joint_extremes_count / k
     
     # D. Le nouvel estimateur adapté (Simplification de (10) car beta = 1)
-    gamma_adapted = gamma1 + (gamma1 / gamma2_plus) * R_11_hat * (gamma2_plus - gamma2)
+    gamma_adapted = gamma1 + (gamma1 / gamma2_plus) * R_11_hat * (gamma2_plus - gamma2) # Formule p561
     
     # E. Stockage
     gamma1_results[i] = gamma1
