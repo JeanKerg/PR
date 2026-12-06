@@ -1,31 +1,31 @@
-import openturns as ot
 import numpy as np
+from scipy.stats import invweibull
+from statsmodels.distributions.copula.api import GumbelCopula, CopulaDistribution
+import openturns as ot
 import time
 debut = time.perf_counter()
 
 # 1. Paramètres 
-n = 1000       # Taille de l'échantillon initial (X_n,Y_n)
-m = 500      # Taille de l'échantillon supplémentaire
-k = 100        # Nombre de valeurs extrêmes pour n
+n = 500       # Taille de l'échantillon initial (X_n,Y_n)
+m = 1000      # Taille de l'échantillon supplémentaire
+k = 50        # Nombre de valeurs extrêmes pour n
 k_plus = int(k * (n + m) / n)   # Nombre d'extrêmes pour n+m tel que beta = 1
 N_sim = 10000  # Nombre de simulations
 distribution_init = "frechet"         # Distribution
-d = 2           # Dimension
+d = 3           # Dimension
 # Cauchy 
-s = 0.8           # Paramètre de dépendance
-r = 0.8
+s = 0           # Paramètre de dépendance
+r = 0
 # Frechet
-theta = 0.3
+theta = 0.5
 
 # 2. Distribution
-if distribution_init == "frechet":
-    margin1 = ot.Frechet(1, 1, 0)       # Marginale de loi de Fréchet standard, avec gamma = 1 (1er paramètre)
-    margin2 = ot.Frechet(1, 1, 0)   
-    copula = ot.GumbelCopula(1/theta)   # Copule de Gumbel équivalent à la dépendance logistique
-    distribution = ot.JointDistribution([margin1, margin2], copula) # On joint les deux lois avec la copule
-    margin_m = margin2                  # Echantillon m tiré indépendamment
+if distribution_init == "frechet" :
+    margin = invweibull(c=1)                                # Fréchet standard, avec paramètre de forme c = 1
+    copula = GumbelCopula(1/theta, d)                       # Copule de Gumbel équivalent à la dépendance logistique
+    distribution = CopulaDistribution(copula, [margin]*d)   # On construit la distribution jointe 
 
-elif distribution_init == "cauchy":
+elif distribution_init == "cauchy" :
     # La loi de Cauchy est une loi de Student avec 1 degré de liberté
     if d == 2 : 
         S = ot.CorrelationMatrix(2, [
@@ -58,19 +58,20 @@ R13_results = np.zeros(N_sim)
 R23_results = np.zeros(N_sim)
 
 for i in range(N_sim):
-    ot.RandomGenerator.SetSeed(i+1); np.random.seed(i+1)
     # A. Génération des données
     if distribution_init == "cauchy" : 
-        sample_large = np.array(distribution.getSample(5 * (n + m)))   # On génère beaucoup plus d'observations que nécessaire
+        ot.RandomGenerator.SetSeed(i+1)                                 # On fixe la graine
+        sample_large = np.array(distribution.getSample(9 * (n + m)))    # On génère beaucoup plus d'observations que nécessaire
         sample_large = sample_large[np.all(sample_large > 0, axis=1)]   # On conserve uniquement les observations du premier quadrant
-        if len(sample_large) < n + m :                                   # Vérification du nombre d'observations
+        if len(sample_large) < n + m :                                  # Vérification du nombre d'observations
             raise ValueError("Pas assez d'observations positives.")
         sample_n = sample_large[:n]                                     # On récupère les n premières observations pour l'échantillon initial
         sample_m = sample_large[n:n+m, 1:]                              # On récupère les m observations supplémentaires de Y et Z
     
     else : 
-        sample_n = np.array(distribution.getSample(n))          # Génère les n données
-        sample_m = np.array(margin_m.getSample(m)).flatten()    # Échantillon des m données supplémentaires, indépendantes pour Y
+        sample = distribution.rvs(nobs=n+m, rng=i+1)                    # On génère n+m observations et on fixe la graine
+        sample_n = sample[:n]                                           # On prend les n premières lignes
+        sample_m = sample[n:, 1:]                                       # On prend les lignes après n, pour les colonnes de Y et Z
     
     X_n = sample_n[:, 0]                           # Les X1, ..., Xn
     Y_n = sample_n[:, 1]                           # Les Y1, ..., Yn
@@ -102,15 +103,13 @@ for i in range(N_sim):
     # D. Le nouvel estimateur adapté (p561 et 562)
     if d == 2 : 
         gamma_adapted = gamma1 + (gamma1 / gamma2_plus) * R12_hat * (gamma2_plus - gamma2)
+
     else : 
         denom = 1 - R23_hat**2  # Le dénominateur ne doit pas être nul
-        
         if denom == 0 : 
             raise ValueError("Dénominateur nul : R23_hat = 1.")
-        
         coeff2 = (R12_hat - R13_hat * R23_hat) / denom
         coeff3 = (R13_hat - R12_hat * R23_hat) / denom
-
         gamma_adapted = (gamma1 + (gamma1 / gamma2_plus) * coeff2 * (gamma2_plus - gamma2) + (gamma1 / gamma3_plus) * coeff3 * (gamma3_plus - gamma3))
     
     # E. Stockage
