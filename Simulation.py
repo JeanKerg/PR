@@ -8,6 +8,7 @@ debut = time.perf_counter()
 
 # 1. Paramètres 
 n = 500       # Taille de l'échantillon initial (X_n,Y_n)
+n_R = 100000  # Taille de l'échantillon pour R(1,1) chapeau
 m = 1000      # Taille de l'échantillon supplémentaire
 k = 50        # Nombre de valeurs extrêmes pour n
 k_plus = int(k * (n + m) / n)   # Nombre d'extrêmes pour n+m tel que beta = 1
@@ -18,7 +19,7 @@ d = 2           # Dimension
 s = 0           # Paramètre de dépendance
 r = 0
 # Frechet
-theta = 0.5
+theta = 0.1
 
 # 2. Distribution
 if distribution_init == "frechet" :
@@ -57,6 +58,7 @@ gamma_adapted_results = np.zeros(N_sim)
 R12_results = np.zeros(N_sim)
 R13_results = np.zeros(N_sim)
 R23_results = np.zeros(N_sim)
+nb_rejets = 0
 
 for i in range(N_sim):
     # A. Génération des données
@@ -108,18 +110,29 @@ for i in range(N_sim):
     else : 
         denom = 1 - R23_hat**2  # Le dénominateur ne doit pas être nul
         if denom == 0 : 
-            raise ValueError("Dénominateur nul : R23_hat = 1.")
+            nb_rejets += 1
+            continue  # On ignore cette simulation et on passe à la suivante
         coeff2 = (R12_hat - R13_hat * R23_hat) / denom
         coeff3 = (R13_hat - R12_hat * R23_hat) / denom
         gamma_adapted = (gamma1 + (gamma1 / gamma2_plus) * coeff2 * (gamma2_plus - gamma2) + (gamma1 / gamma3_plus) * coeff3 * (gamma3_plus - gamma3))
     
     # E. Stockage
-    gamma1_results[i] = gamma1
-    gamma_adapted_results[i] = gamma_adapted
-    R12_results[i] = R12_hat
+    j = i - nb_rejets # Rejet : j est l'indice de stockage des simulations acceptées, pour ne pas rien avoir à certains indices
+    gamma1_results[j] = gamma1
+    gamma_adapted_results[j] = gamma_adapted
+    R12_results[j] = R12_hat
     if d == 3 : 
-        R13_results[i] = R13_hat
-        R23_results[i] = R23_hat
+        R13_results[j] = R13_hat
+        R23_results[j] = R23_hat
+
+# F. Rejet
+N_valides = N_sim - nb_rejets
+gamma1_results = gamma1_results[:N_valides]
+gamma_adapted_results = gamma_adapted_results[:N_valides]
+R12_results = R12_results[:N_valides]
+R13_results = R13_results[:N_valides]
+R23_results = R23_results[:N_valides]
+print(f"Simulations rejetées : {nb_rejets} sur {N_sim}")
 
 # 5. Analyse des résultats
 var_classique = np.var(gamma1_results)
