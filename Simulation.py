@@ -1,17 +1,19 @@
 import openturns as ot
 import numpy as np
+import time
+debut = time.perf_counter()
 
 # 1. Paramètres 
 n = 1000       # Taille de l'échantillon initial (X_n,Y_n)
-m = 1000       # Taille de l'échantillon supplémentaire
+m = 500      # Taille de l'échantillon supplémentaire
 k = 100        # Nombre de valeurs extrêmes pour n
 k_plus = int(k * (n + m) / n)   # Nombre d'extrêmes pour n+m tel que beta = 1
 N_sim = 10000  # Nombre de simulations
-distribution_init = "cauchy"         # Distribution
-d = 3           # Dimension
+distribution_init = "frechet"         # Distribution
+d = 2           # Dimension
 # Cauchy 
-s = 0           # Paramètre de dépendance
-r = 0
+s = 0.8           # Paramètre de dépendance
+r = 0.8
 # Frechet
 theta = 0.3
 
@@ -56,27 +58,18 @@ R13_results = np.zeros(N_sim)
 R23_results = np.zeros(N_sim)
 
 for i in range(N_sim):
-    ot.RandomGenerator.SetSeed(i); np.random.seed(i)
+    ot.RandomGenerator.SetSeed(i+1); np.random.seed(i+1)
     # A. Génération des données
-    # Échantillon conjoint
-    sample_n = np.array(distribution.getSample(n))          # Génère les n données
-
     if distribution_init == "cauchy" : 
-        # On se restreint au premier quadrant
-        while np.any(sample_n <= 0):    # Tous les X et Y doivent être > 0
-            liste_bool = np.any(sample_n <= 0, axis=1)  # Tableau 1D avec True / False
-            sample_n[liste_bool] = np.array(distribution.getSample(int(np.sum(liste_bool)))) # Change uniquement aux indices ayant True, pour le bon nombre de corrections
+        sample_large = np.array(distribution.getSample(5 * (n + m)))   # On génère beaucoup plus d'observations que nécessaire
+        sample_large = sample_large[np.all(sample_large > 0, axis=1)]   # On conserve uniquement les observations du premier quadrant
+        if len(sample_large) < n + m :                                   # Vérification du nombre d'observations
+            raise ValueError("Pas assez d'observations positives.")
+        sample_n = sample_large[:n]                                     # On récupère les n premières observations pour l'échantillon initial
+        sample_m = sample_large[n:n+m, 1:]                              # On récupère les m observations supplémentaires de Y et Z
     
-        # On Génère les m Y et Z supplémentaires dans le 1er quadrant
-        sample_m1 = np.array(distribution.getSample(m))
-        while np.any(sample_m1 <= 0):
-            liste_bool = np.any(sample_m1 <= 0, axis = 1)
-            sample_m1[liste_bool] = np.array(distribution.getSample(int(np.sum(liste_bool))))
-
-        # On conserve uniquement Y et Z
-        sample_m = sample_m1[:, 1:d]
-
     else : 
+        sample_n = np.array(distribution.getSample(n))          # Génère les n données
         sample_m = np.array(margin_m.getSample(m)).flatten()    # Échantillon des m données supplémentaires, indépendantes pour Y
     
     X_n = sample_n[:, 0]                           # Les X1, ..., Xn
@@ -146,3 +139,6 @@ print(f"--> R12(1,1) moyen        : {np.mean(R12_results):.2f}")
 if d == 3 : 
     print(f"--> R13(1,1) moyen        : {np.mean(R13_results):.2f}")
     print(f"--> R23(1,1) moyen        : {np.mean(R23_results):.2f}")
+
+fin = time.perf_counter()
+print(f"Temps d'exécution : {fin - debut:.2f} secondes")
