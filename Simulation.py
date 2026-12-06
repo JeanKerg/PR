@@ -1,7 +1,8 @@
 import numpy as np
-from scipy.stats import invweibull
+from scipy.stats import invweibull, norm
 from statsmodels.distributions.copula.api import GumbelCopula, CopulaDistribution
 import openturns as ot
+import matplotlib.pyplot as plt
 import time
 debut = time.perf_counter()
 
@@ -12,7 +13,7 @@ k = 50        # Nombre de valeurs extrêmes pour n
 k_plus = int(k * (n + m) / n)   # Nombre d'extrêmes pour n+m tel que beta = 1
 N_sim = 10000  # Nombre de simulations
 distribution_init = "frechet"         # Distribution
-d = 3           # Dimension
+d = 2           # Dimension
 # Cauchy 
 s = 0           # Paramètre de dépendance
 r = 0
@@ -141,3 +142,18 @@ if d == 3 :
 
 fin = time.perf_counter()
 print(f"Temps d'exécution : {fin - debut:.2f} secondes")
+
+# 6. Normalité asymptotique pour d = 2
+if d == 2 : 
+    Z = np.sqrt(k) * (gamma_adapted_results - 1)    # Formule du corollaire 2.2
+    R = np.mean(R12_results)                        # On prend R(1,1)_chapeau
+    sigma2 = 1 - (m/(n+m)) * R**2                   # Formule du corollaire 2.2 avec (5), cf notes
+    plt.hist(Z, 50, density=True, label="Simulation")
+    x = np.linspace(min(Z), max(Z), 200)
+    plt.plot(x, norm.pdf(x, 0, np.sqrt(sigma2)), label="Loi normale théorique")     # On compare avec la densité théorique
+    plt.title("Normalité asymptotique (d=2)")
+    plt.legend()
+    print(f"Moyenne empirique  : {np.mean(Z):.2f}")
+    print(f"Variance empirique : {np.var(Z):.2f}")
+    print(f"Variance théorique : {sigma2:.2f}")
+    plt.show()
