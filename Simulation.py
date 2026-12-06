@@ -6,16 +6,30 @@ import matplotlib.pyplot as plt
 import time
 debut = time.perf_counter()
 
-# 1. Paramètres 
-n = 500       # Taille de l'échantillon initial (X_n,Y_n)
-m = 1000      # Taille de l'échantillon supplémentaire
-k = 50        # Nombre de valeurs extrêmes pour n
+# 1. Paramètres
+distribution_init = "pareto"    # Distribution : pareto, cauchy ou frechet
+d = 2                           # Dimension
+
+# Paramètres selon la distribution choisie
+if distribution_init == "pareto":
+    n = 1000
+    m = 5000
+    k = 100
+    scale = 1e-3
+    gamma1_true = 0.25    # EVI cible
+    gamma2_true = 0.5     # EVI source
+    theta_gumbel = 10    # Tester theta = 10 et 1.4
+else:
+    n = 500
+    m = 1000
+    k = 50
+    gamma1_true = 1      # EVI cible pour Cauchy et Fréchet
+    gamma2_true = 1
+
 k_plus = int(k * (n + m) / n)   # Nombre d'extrêmes pour n+m tel que beta = 1
 N_sim = 10000  # Nombre de simulations
 n_R = 100000   # Taille de l'échantillon pour R(1,1)
 k_R = int(0.01 * n_R) # k adapté à n_R pour la formule 8 p556
-distribution_init = "cauchy"         # Distribution
-d = 2           # Dimension
 # Cauchy 
 s = 0           # Paramètre de dépendance
 r = 0
@@ -41,6 +55,14 @@ elif distribution_init == "cauchy" :
             s, r, 1])
     # Student(degré de liberté, centre, dispersion, dépendance)
     distribution = ot.Student(1, np.zeros(d), np.ones(d), S)    
+
+elif distribution_init == "pareto" :
+    if d != 2 :
+        raise ValueError("Pareto est prévu pour d = 2")
+    margin1 = ot.Pareto(scale, 1/gamma1_true)
+    margin2 = ot.Pareto(scale, 1/gamma2_true)
+    copula = ot.GumbelCopula(theta_gumbel)
+    distribution = ot.JointDistribution([margin1, margin2], copula)
 
 else:
     raise ValueError("Le mode doit être 'cauchy' ou 'frechet'.")
@@ -72,6 +94,12 @@ for i in range(N_sim):
         sample_n = sample_large[:n]                                     # On récupère les n premières observations pour l'échantillon initial
         sample_m = sample_large[n:n+m, 1:]                              # On récupère les m observations supplémentaires de Y et Z
     
+    elif distribution_init == "pareto":
+        ot.RandomGenerator.SetSeed(i+1)
+        sample = np.array(distribution.getSample(n+m))
+        sample_n = sample[:n]
+        sample_m = sample[n:, 1:]
+
     else : 
         sample = distribution.rvs(nobs=n+m, rng=i+1)                    # On génère n+m observations et on fixe la graine
         sample_n = sample[:n]                                           # On prend les n premières lignes
@@ -133,14 +161,15 @@ gamma_adapted_results = gamma_adapted_results[:N_valides]
 R12_results = R12_results[:N_valides]
 R13_results = R13_results[:N_valides]
 R23_results = R23_results[:N_valides]
-print(f"Simulations rejetées : {nb_rejets} sur {N_sim}")
+if nb_rejets > 0 :
+    print(f"Simulations rejetées   : {nb_rejets} sur {N_sim}")
 
 # 5. Analyse des résultats
 var_classique = np.var(gamma1_results)
 var_adapte = np.var(gamma_adapted_results)
 
-mse_classique = np.mean((gamma1_results - 1)**2)    # gamma = 1 par hypothèse
-mse_adapte = np.mean((gamma_adapted_results - 1)**2)
+mse_classique = np.mean((gamma1_results - gamma1_true)**2)    # gamma1_true = 1 pour Cauchy et logistique
+mse_adapte = np.mean((gamma_adapted_results - gamma1_true)**2)
 
 reduction_variance = (1 - (var_adapte / var_classique)) * 100 # Calcul de pourcentage classique
 reduction_mse = (1 - (mse_adapte / mse_classique)) * 100
@@ -155,11 +184,11 @@ if d == 3 :
     print(f"--> R23(1,1) moyen        : {np.mean(R23_results):.2f}")
 
 fin = time.perf_counter()
-print(f"Temps d'exécution : {fin - debut:.2f} secondes")
+print(f"Temps d'exécution  : {fin - debut:.2f} secondes")
 
 # 6. Normalité asymptotique pour d = 2
 if d == 2 : 
-    Z = np.sqrt(k) * (gamma_adapted_results - 1)    # Formule du corollaire 2.2
+    Z = np.sqrt(k) * (gamma_adapted_results - gamma1_true)    # Formule du corollaire 2.2
     
     # A. Génération des n_R échantillons pour R(1,1)
     if distribution_init == "cauchy":
@@ -169,6 +198,9 @@ if d == 2 :
         if len(sample_R) < n_R:
             raise ValueError("Pas assez d'observations positives.")
         sample_R = sample_R[:n_R]   # On garde seulement n_R observations
+    elif distribution_init == "pareto":
+        ot.RandomGenerator.SetSeed(N_sim+1)
+        sample_R = np.array(distribution.getSample(n_R))
     else:
         sample_R = distribution.rvs(nobs=n_R, rng=N_sim+1)
 
@@ -176,7 +208,7 @@ if d == 2 :
     seuils_R = np.sort(sample_R, axis=0)[-k_R-1, :]
     depasse_R = sample_R > seuils_R
     R_11 = np.sum(depasse_R[:, 0] & depasse_R[:, 1]) / k_R
-    sigma2 = 1 - (m/(n+m)) * R_11**2        # Formule du corollaire 2.2 avec (5), cf notes
+    sigma2 = gamma1_true**2 * (1 - (m/(n+m)) * R_11**2)        # Formule du corollaire 2.2 p557 avec (5), cf notes
 
     # C. Affichage
     plt.hist(Z, 50, density=True, label="Simulation")
@@ -184,20 +216,8 @@ if d == 2 :
     plt.plot(x, norm.pdf(x, 0, np.sqrt(sigma2)), label="Loi normale théorique")     # On compare avec la densité théorique
     plt.title("Normalité asymptotique (d=2)")
     plt.legend()
-
-    # à supprimer ensuite
-    R_ancien = np.mean(R12_results)
-    sigma2_ancien = 1 - (m/(n+m)) * R_ancien**2
-    print(f"Ancienne estimation de R : {R_ancien:.2f}")
-    print(f"Nouvelle estimation de R : {R_11:.2f}")
-    print(f"Ancienne variance asympt. : {sigma2_ancien:.2f}")
-    print(f"Nouvelle variance asympt. : {sigma2:.2f}")
-    print(f"Variance empirique        : {np.var(Z):.2f}")
-    print()
-    # Fin de la section à supprimer
-
     print(f"R(1,1) estimé      : {R_11:.2f}")
     print(f"Moyenne empirique  : {np.mean(Z):.2f}")
-    print(f"Variance empirique : {np.var(Z):.2f}")
-    print(f"Variance théorique : {sigma2:.2f}")
+    print(f"Variance empirique : {np.var(Z):.4f}")
+    print(f"Variance théorique : {sigma2:.4f}")
     plt.show()
