@@ -25,17 +25,16 @@ else:
     k = 50
     gamma1_true = 1      # EVI cible pour Cauchy et Fréchet
     gamma2_true = 1
+    theta = 0.3          # Cas frechet
 
-def simulation(n,m,k) :
+def simulation(n,m,k, theta=0.3) :
     k_plus = int(k * (n + m) / n)   # Nombre d'extrêmes pour n+m tel que beta = 1
     N_sim = 10000  # Nombre de simulations
     n_R = 100000   # Taille de l'échantillon pour R(1,1)
-    k_R = int(0.01 * n_R) # k adapté à n_R pour la formule 8 p556
+    k_R = int(0.1 * n_R) # k adapté à n_R pour la formule 8 p556
     # Cauchy 
     s = 0.5           # Paramètre de dépendance
     r = 0
-    # Frechet
-    theta = 0.3
 
     # 2. Distribution
     if distribution_init == "frechet" :
@@ -225,46 +224,49 @@ def simulation(n,m,k) :
         print(f"Variance théorique : {sigma2:.4f}")
         plt.show()"""
 
-"""n = 1000
+n = 1000
 k = 100
 m = 1000
 resultat_reduction_var = []
 resultat_reduction_mse = []
-m_liste = [100, 500, 1000, 2000, 5000, 10000]
+m_liste = [100, 500, 1000, 2000, 5000, 10000, 15000, 20000, 25000, 30000]
 k_liste = [10, 25, 50, 100, 150, 200, 300]
-n_liste = [500, 1000, 2000, 5000, 10000]
+n_liste = [500, 1000, 2000, 5000, 10000, 15000, 20000]
+theta_liste = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
 
-for n in n_liste :
-    var_classique, var_adapté, reduction_var, reduction_mse = simulation(n, m, k)
-    print(f"n = {n:5d} | Variance Hill classique : {var_classique:.5f} | Variance Hill adapté : {var_adapté:.5f} | Réduction de variance : {reduction_var:.2f} % | Réduction du MSE : {reduction_mse:.2f} %")
+for theta in theta_liste :
+    # k = int(0.1*n)
+    var_classique, var_adapté, reduction_var, reduction_mse = simulation(n, m, k, theta)
+    print(f"theta = {theta:1f} | Variance Hill classique : {var_classique:.5f} | Variance Hill adapté : {var_adapté:.5f} | Réduction de variance : {reduction_var:.2f} % | Réduction du MSE : {reduction_mse:.2f} %")
     resultat_reduction_var.append(reduction_var)
     resultat_reduction_mse.append(reduction_mse)
-plt.plot(n_liste, resultat_reduction_var, "s-", label="Réduction de variance")
-plt.plot(n_liste, resultat_reduction_mse, "o-", label="Réduction du MSE")
-plt.xlabel("n")
+plt.plot(theta_liste, resultat_reduction_var, "s-", label="Réduction de variance")
+plt.plot(theta_liste, resultat_reduction_mse, "o-", label="Réduction du MSE")
+plt.xlabel("theta")
 plt.ylabel("Réduction (%)")
-plt.title("Influence de n (k=100, m=1000)")
+plt.title("Influence de theta (n=1000 k=100, m=1000)")
 plt.legend()
 plt.grid()
-plt.show()"""
+plt.show()
 
-n = 1000
-m_liste = [100, 500, 1000, 2000, 5000, 10000]
-k_liste = [10, 25, 50, 100, 150, 200, 300]
+"""
+m_liste = [500, 1000, 2000, 5000, 10000, 15000, 20000, 25000]
+n_liste = [500, 1000, 2000, 5000, 10000, 15000, 20000, 25000]
 tableau = []
 
-for k in k_liste:
+for n in n_liste:
     ligne = []
+    k = int(0.1*n)
     for m in m_liste:
-        var_classique, var_adapte, reduction_var, reduction_mse = simulation(n, m, k)
+        var_classique, var_adapte, reduction_var, reduction_mse = simulation(n, m, k, 0.3)
         ligne.append(reduction_var)
     tableau.append(ligne) # Ligne complète pour un k donné
 
 plt.imshow(tableau, cmap="Reds", origin="lower") # Origin = lower permet de mettre les k par ordre croissant sur la heatmap
 plt.colorbar(label="Réduction de variance (%)")
 plt.xticks(range(len(m_liste)), m_liste) # Les colonnes de la heatmap sont les valeurs de m_liste
-plt.yticks(range(len(k_liste)), k_liste) # Les lignes de la heatmap sont les valeurs de k_liste
+plt.yticks(range(len(n_liste)), n_liste) # Les lignes de la heatmap sont les valeurs de k_liste
 plt.xlabel("m")
-plt.ylabel("k")
-plt.title("Influence de m et k")
-plt.show()
+plt.ylabel("n")
+plt.title("Influence croisée de m et n [k=0.1*n]")
+plt.show()"""
