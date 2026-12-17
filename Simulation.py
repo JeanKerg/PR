@@ -27,7 +27,7 @@ else:
     gamma2_true = 1
     theta = 0.3          # Cas frechet
 
-def simulation(n,m,k, theta=0.3) :
+def simulation(n,m,k, theta=0.3, gamma1_true=1, gamma2_true=1) :
     k_plus = int(k * (n + m) / n)   # Nombre d'extrêmes pour n+m tel que beta = 1
     N_sim = 10000  # Nombre de simulations
     n_R = 100000   # Taille de l'échantillon pour R(1,1)
@@ -35,12 +35,15 @@ def simulation(n,m,k, theta=0.3) :
     # Cauchy 
     s = 0.5           # Paramètre de dépendance
     r = 0
+    print(gamma1_true)
+    print(gamma2_true)
 
     # 2. Distribution
     if distribution_init == "frechet" :
-        margin = invweibull(c=1)                                # Fréchet standard, avec paramètre de forme c = 1
+        margin1 = invweibull(c=1/gamma1_true)
+        margin2 = invweibull(c=1/gamma2_true)
         copula = GumbelCopula(1/theta, d)                       # Copule de Gumbel équivalent à la dépendance logistique
-        distribution = CopulaDistribution(copula, [margin]*d)   # On construit la distribution jointe 
+        distribution = CopulaDistribution(copula, [margin1] + [margin2]*(d-1))   # On construit la distribution jointe 
 
     elif distribution_init == "cauchy" :
         # La loi de Cauchy est une loi de Student avec 1 degré de liberté
@@ -233,18 +236,25 @@ m_liste = [100, 500, 1000, 2000, 5000, 10000, 15000, 20000, 25000, 30000]
 k_liste = [10, 25, 50, 100, 150, 200, 300]
 n_liste = [500, 1000, 2000, 5000, 10000, 15000, 20000]
 theta_liste = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+gamma1_liste = [0.1, 1]
+gamma2_liste = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2]
 
-for theta in theta_liste :
-    # k = int(0.1*n)
-    var_classique, var_adapté, reduction_var, reduction_mse = simulation(n, m, k, theta)
-    print(f"theta = {theta:1f} | Variance Hill classique : {var_classique:.5f} | Variance Hill adapté : {var_adapté:.5f} | Réduction de variance : {reduction_var:.2f} % | Réduction du MSE : {reduction_mse:.2f} %")
-    resultat_reduction_var.append(reduction_var)
-    resultat_reduction_mse.append(reduction_mse)
-plt.plot(theta_liste, resultat_reduction_var, "s-", label="Réduction de variance")
-plt.plot(theta_liste, resultat_reduction_mse, "o-", label="Réduction du MSE")
-plt.xlabel("theta")
-plt.ylabel("Réduction (%)")
-plt.title("Influence de theta (n=1000 k=100, m=1000)")
+for gamma1_true in gamma1_liste :
+    difference = []
+    resultat_reduction_var = []
+    resultat_reduction_mse = []
+    couleur = "tab:blue" if gamma1_true == 0.1 else "tab:orange"
+    for gamma2_true in gamma2_liste :
+        var_classique, var_adapté, reduction_var, reduction_mse = simulation(n, m, k, theta, gamma1_true, gamma2_true)
+        print(f"gamma1 = {gamma1_true} | gamma2 = {gamma2_true} | Réduction de variance : {reduction_var:.2f} %")
+        difference.append(gamma2_true - gamma1_true)
+        resultat_reduction_var.append(reduction_var)
+        resultat_reduction_mse.append(reduction_mse)
+    plt.plot(difference, resultat_reduction_var, "s-", color=couleur, label=f"Variance gamma1 = {gamma1_true}")
+    plt.plot(difference, resultat_reduction_mse, "o--", color=couleur, label=f"MSE gamma1 = {gamma1_true}")
+plt.xlabel("gamma2 - gamma1")
+plt.ylabel("Réduction de Variance (%)")
+plt.title("Influence des variations d'EVI (n=1000 k=100, m=1000)")
 plt.legend()
 plt.grid()
 plt.show()
